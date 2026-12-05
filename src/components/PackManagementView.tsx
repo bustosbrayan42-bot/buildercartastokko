@@ -26,7 +26,7 @@ export const PackManagementView: React.FC<PackManagementViewProps> = ({ onShowTo
 
   // Selected User & Form
   const [selectedUserId, setSelectedUserId] = useState<string>('');
-  const [selectedPackType, setSelectedPackType] = useState<'pack_1' | 'pack_3' | 'pack_5'>('pack_3');
+  const [selectedPackType, setSelectedPackType] = useState<'pack_1' | 'pack_3' | 'pack_5' | 'pack_golden'>('pack_3');
   const [quantity, setQuantity] = useState<number>(1);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -50,7 +50,7 @@ export const PackManagementView: React.FC<PackManagementViewProps> = ({ onShowTo
     loadUsers();
   }, []);
 
-  const handleSendPacks = async (targetUserId?: string, targetType?: 'pack_1' | 'pack_3' | 'pack_5', targetQty?: number) => {
+  const handleSendPacks = async (targetUserId?: string, targetType?: 'pack_1' | 'pack_3' | 'pack_5' | 'pack_golden', targetQty?: number) => {
     const uId = targetUserId || selectedUserId;
     const pType = targetType || selectedPackType;
     const qty = targetQty || quantity;
@@ -71,7 +71,14 @@ export const PackManagementView: React.FC<PackManagementViewProps> = ({ onShowTo
 
       const targetUser = users.find((u) => u.id === uId);
       const userName = targetUser?.display_name || targetUser?.username || 'Usuario';
-      const typeLabel = pType === 'pack_1' ? '1 Carta' : pType === 'pack_3' ? '3 Cartas' : '5 Cartas';
+      const typeLabel =
+        pType === 'pack_1'
+          ? '1 Carta'
+          : pType === 'pack_3'
+          ? '3 Cartas'
+          : pType === 'pack_5'
+          ? '5 Cartas'
+          : '5 Cartas (Sorpresa Dorada 👑)';
 
       onShowToast(`🎁 ¡${qty} ${qty === 1 ? 'sobre' : 'sobres'} de ${typeLabel} enviados a ${userName}!`);
       setStatusMsg({
@@ -182,7 +189,7 @@ export const PackManagementView: React.FC<PackManagementViewProps> = ({ onShowTo
               >
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.display_name} (@{u.username}) • [Sobres: {(u.packs?.pack_1 || 0) + (u.packs?.pack_3 || 0) + (u.packs?.pack_5 || 0)}]
+                    {u.display_name} (@{u.username}) • [Sobres: {(u.packs?.pack_1 || 0) + (u.packs?.pack_3 || 0) + (u.packs?.pack_5 || 0) + (u.packs?.pack_golden || 0)}]
                   </option>
                 ))}
               </select>
@@ -210,26 +217,28 @@ export const PackManagementView: React.FC<PackManagementViewProps> = ({ onShowTo
                   <div className="text-[10px] text-purple-400 font-mono">
                     @{activeUser.username}
                   </div>
-                  <div className="flex items-center gap-1.5 mt-1 text-[9px] font-mono text-slate-400">
+                  <div className="flex items-center gap-1.5 mt-1 text-[9px] font-mono text-slate-400 flex-wrap">
                     <span className="bg-slate-800 px-1.5 py-0.2 rounded">1c: {activeUser.packs?.pack_1 || 0}</span>
                     <span className="bg-slate-800 px-1.5 py-0.2 rounded">3c: {activeUser.packs?.pack_3 || 0}</span>
                     <span className="bg-slate-800 px-1.5 py-0.2 rounded">5c: {activeUser.packs?.pack_5 || 0}</span>
+                    <span className="bg-amber-950/80 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded font-bold">👑: {activeUser.packs?.pack_golden || 0}</span>
                   </div>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Pack Type and Quantity Selector (2x2 on mobile, 4 columns on tablet/desktop) */}
+          {/* Pack Type and Quantity Selector (5 columns horizontal: 4 pack types + quantity) */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-300 block">
               Tipo de Sobre y Cantidad a Enviar:
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {[
-                { type: 'pack_1' as const, label: '1 Carta', desc: 'Individual' },
-                { type: 'pack_3' as const, label: '3 Cartas', desc: 'Estándar' },
-                { type: 'pack_5' as const, label: '5 Cartas', desc: 'Premium' },
+                { type: 'pack_1' as const, label: '1 Carta', desc: 'Individual', isGolden: false },
+                { type: 'pack_3' as const, label: '3 Cartas', desc: 'Estándar', isGolden: false },
+                { type: 'pack_5' as const, label: '5 Cartas', desc: 'Premium', isGolden: false },
+                { type: 'pack_golden' as const, label: '👑 Dorada', desc: '5c Sorpresa', isGolden: true },
               ].map((p) => (
                 <button
                   key={p.type}
@@ -237,16 +246,20 @@ export const PackManagementView: React.FC<PackManagementViewProps> = ({ onShowTo
                   onClick={() => setSelectedPackType(p.type)}
                   className={`py-3 px-1.5 rounded-2xl text-xs font-bold flex flex-col items-center justify-center transition-all border cursor-pointer ${
                     selectedPackType === p.type
-                      ? 'bg-gradient-to-b from-purple-600 to-pink-600 text-white border-pink-400 shadow-[0_0_15px_rgba(245,11,140,0.3)] scale-[1.02]'
+                      ? p.isGolden
+                        ? 'bg-gradient-to-b from-amber-400 via-yellow-500 to-amber-600 text-black border-[#fff3a1] shadow-[0_0_18px_rgba(255,215,0,0.55)] scale-[1.03]'
+                        : 'bg-gradient-to-b from-purple-600 to-pink-600 text-white border-pink-400 shadow-[0_0_15px_rgba(245,11,140,0.3)] scale-[1.02]'
+                      : p.isGolden
+                      ? 'bg-amber-950/40 border-amber-500/40 text-amber-300 hover:border-amber-400 hover:text-amber-200'
                       : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-white'
                   }`}
                 >
-                  <span className="text-sm font-black">{p.label}</span>
-                  <span className="text-[9px] font-medium opacity-80">{p.desc}</span>
+                  <span className="text-xs sm:text-[13px] font-black whitespace-nowrap">{p.label}</span>
+                  <span className="text-[9px] font-medium opacity-85">{p.desc}</span>
                 </button>
               ))}
 
-              {/* Casilla 4: Cantidad de sobres */}
+              {/* Casilla 5: Cantidad de sobres */}
               <label
                 className="py-3 px-1.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-slate-700 focus-within:border-amber-400 focus-within:ring-1 focus-within:ring-amber-400/40 flex flex-col items-center justify-center transition-all cursor-text group"
               >
@@ -376,6 +389,13 @@ export const PackManagementView: React.FC<PackManagementViewProps> = ({ onShowTo
                           <span>{u.packs?.pack_5 || 0}</span>
                         </div>
                         <div
+                          className="px-2.5 py-1.5 rounded-xl bg-amber-950/70 text-yellow-300 border border-yellow-400/50 text-[11px] font-black flex items-center gap-1"
+                          title="Sobres sorpresa de 5 cartas con Carta Dorada Garantizada"
+                        >
+                          <span className="text-[10px]">👑:</span>
+                          <span>{u.packs?.pack_golden || 0}</span>
+                        </div>
+                        <div
                           className="px-2.5 py-1.5 rounded-xl bg-slate-900/90 text-slate-300 border border-slate-700/60 text-[11px] font-black flex items-center gap-1"
                           title="Cartas totales coleccionadas"
                         >
@@ -413,6 +433,15 @@ export const PackManagementView: React.FC<PackManagementViewProps> = ({ onShowTo
                         title="Regalar 1 sobre de 5 cartas"
                       >
                         +1 (5c)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSendPacks(u.id, 'pack_golden', 1)}
+                        disabled={isSending}
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-950/80 hover:bg-yellow-400 hover:text-black text-[11px] font-black font-mono text-yellow-300 border border-yellow-400/60 transition-colors cursor-pointer"
+                        title="Regalar 1 Sobre Sorpresa de 5 cartas con Carta Dorada Garantizada"
+                      >
+                        +1 👑
                       </button>
                     </div>
                   </div>

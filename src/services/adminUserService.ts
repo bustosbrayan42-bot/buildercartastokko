@@ -13,6 +13,7 @@ export interface AdminUserProfile {
     pack_1: number;
     pack_3: number;
     pack_5: number;
+    pack_golden: number;
   };
   cardsCount?: number;
 }
@@ -35,15 +36,16 @@ export const fetchAllUsers = async (): Promise<AdminUserProfile[]> => {
   const { data: packsData } = await supabaseAuth.from('user_packs').select('*');
   const { data: cardsData } = await supabaseAuth.from('user_cards').select('user_id, card_id, count, obtained_at');
 
-  const packsMap = new Map<string, { pack_1: number; pack_3: number; pack_5: number }>();
+  const packsMap = new Map<string, { pack_1: number; pack_3: number; pack_5: number; pack_golden: number }>();
   (packsData || []).forEach((row: { user_id: string; pack_type: string; quantity: number }) => {
     if (!packsMap.has(row.user_id)) {
-      packsMap.set(row.user_id, { pack_1: 0, pack_3: 0, pack_5: 0 });
+      packsMap.set(row.user_id, { pack_1: 0, pack_3: 0, pack_5: 0, pack_golden: 0 });
     }
     const current = packsMap.get(row.user_id)!;
     if (row.pack_type === 'pack_1') current.pack_1 = Number(row.quantity || 0);
     if (row.pack_type === 'pack_3') current.pack_3 = Number(row.quantity || 0);
     if (row.pack_type === 'pack_5') current.pack_5 = Number(row.quantity || 0);
+    if (row.pack_type === 'pack_golden') current.pack_golden = Number(row.quantity || 0);
   });
 
   const cardsCountMap = new Map<string, number>();
@@ -64,7 +66,7 @@ export const fetchAllUsers = async (): Promise<AdminUserProfile[]> => {
     return {
       ...prof,
       tokkiipass_premium_expires_at: expiresAt,
-      packs: packsMap.get(prof.id) || { pack_1: 0, pack_3: 0, pack_5: 0 },
+      packs: packsMap.get(prof.id) || { pack_1: 0, pack_3: 0, pack_5: 0, pack_golden: 0 },
       cardsCount: cardsCountMap.get(prof.id) || 0,
     };
   });
@@ -75,7 +77,7 @@ export const fetchAllUsers = async (): Promise<AdminUserProfile[]> => {
  */
 export const grantPacksToUser = async (
   userId: string,
-  packType: 'pack_1' | 'pack_3' | 'pack_5',
+  packType: 'pack_1' | 'pack_3' | 'pack_5' | 'pack_golden',
   quantity: number
 ): Promise<void> => {
   if (!userId || quantity <= 0) return;
