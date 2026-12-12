@@ -72,6 +72,13 @@ export const signInAdminWithPassword = async (
       };
     }
 
+    if (!signUpRes.data.session) {
+      return {
+        success: false,
+        error: 'Cuenta creada pero pendiente de confirmación de correo en Supabase Auth. Confirma el correo o desactiva "Confirm email" en Supabase.',
+      };
+    }
+
     user = signUpRes.data.user;
     authError = null;
   }
@@ -80,6 +87,15 @@ export const signInAdminWithPassword = async (
     return {
       success: false,
       error: authError?.message || 'Error al iniciar sesión.',
+    };
+  }
+
+  // Asegurar que existe una sesión JWT real (nunca guardar sesión fantasma en localStorage)
+  const { data: sessionCheck } = await supabaseAuth.auth.getSession();
+  if (!sessionCheck?.session) {
+    return {
+      success: false,
+      error: 'No se pudo obtener una sesión autenticada válida. Verifica que el correo esté confirmado en Supabase Auth.',
     };
   }
 
@@ -147,17 +163,6 @@ export const signOutAdmin = async (): Promise<void> => {
  */
 export const getCurrentAdmin = async (): Promise<AdminUser | null> => {
   try {
-    // 1. Check local storage cache first for instant load on refresh
-    const cached = localStorage.getItem('tokkii_admin_session');
-    let localAdmin: AdminUser | null = null;
-    if (cached) {
-      try {
-        localAdmin = JSON.parse(cached);
-      } catch {
-        localAdmin = null;
-      }
-    }
-
     const { data } = await supabaseAuth.auth.getSession();
     if (data.session?.user?.email) {
       const email = data.session.user.email.toLowerCase();
@@ -175,20 +180,11 @@ export const getCurrentAdmin = async (): Promise<AdminUser | null> => {
       }
     }
 
-    if (localAdmin && localAdmin.email) {
-      return localAdmin;
-    }
-
+    // Sin sesión JWT real en Supabase Auth: limpiar caché local para evitar sesiones fantasma (anon)
+    localStorage.removeItem('tokkii_admin_session');
     return null;
   } catch {
-    const cached = localStorage.getItem('tokkii_admin_session');
-    if (cached) {
-      try {
-        return JSON.parse(cached);
-      } catch {
-        return null;
-      }
-    }
+    localStorage.removeItem('tokkii_admin_session');
     return null;
   }
 };

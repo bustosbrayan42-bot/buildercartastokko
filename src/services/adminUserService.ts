@@ -182,27 +182,31 @@ export const activateTokkiiPassPremium = async (
   const newExpirationDate = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
   const newExpirationIso = newExpirationDate.toISOString();
 
-  // 1. Try to update profiles table column
+  // 1. Try to update profiles table column (con .select('id') para confirmar que RLS permitió escribir)
   let profilesUpdated = false;
   try {
-    const { error: profErr } = await supabaseAuth
+    const { data: updatedRows, error: profErr } = await supabaseAuth
       .from('profiles')
       .update({
         tokkiipass_premium_expires_at: newExpirationIso,
         updated_at: now.toISOString(),
       })
-      .eq('id', userId);
+      .eq('id', userId)
+      .select('id');
 
-    if (!profErr) {
+    if (!profErr && Array.isArray(updatedRows) && updatedRows.length > 0) {
       profilesUpdated = true;
+    } else if (profErr) {
+      console.warn('Could not update tokkiipass_premium_expires_at in profiles:', profErr.message);
     } else {
-      console.warn('Could not update tokkiipass_premium_expires_at in profiles (column might not exist yet):', profErr.message);
+      console.warn('profiles update matched 0 rows (revisar sesión JWT o políticas RLS de admin)');
     }
   } catch (err) {
     console.warn('profiles update error:', err);
   }
 
   // 2. Also upsert in user_cards as fallback redundancy
+  let cardsUpdated = false;
   try {
     const { data: existingRow } = await supabaseAuth
       .from('user_cards')
@@ -212,27 +216,34 @@ export const activateTokkiiPassPremium = async (
       .maybeSingle();
 
     if (existingRow) {
-      await supabaseAuth
+      const { data: updCard, error: updErr } = await supabaseAuth
         .from('user_cards')
         .update({
           obtained_at: newExpirationIso,
           source: 'tokkiipass_premium',
         })
-        .eq('id', existingRow.id);
+        .eq('id', existingRow.id)
+        .select('id');
+      if (!updErr && Array.isArray(updCard) && updCard.length > 0) cardsUpdated = true;
     } else {
-      await supabaseAuth.from('user_cards').insert({
-        user_id: userId,
-        card_id: 'TOKKIIPASS_PREMIUM',
-        count: 1,
-        source: 'tokkiipass_premium',
-        obtained_at: newExpirationIso,
-      });
+      const { data: insCard, error: insErr } = await supabaseAuth
+        .from('user_cards')
+        .insert({
+          user_id: userId,
+          card_id: 'TOKKIIPASS_PREMIUM',
+          count: 1,
+          source: 'tokkiipass_premium',
+          obtained_at: newExpirationIso,
+        })
+        .select('id');
+      if (!insErr && Array.isArray(insCard) && insCard.length > 0) cardsUpdated = true;
     }
   } catch (err) {
     console.warn('user_cards fallback error:', err);
-    if (!profilesUpdated) {
-      throw new Error('No se pudo guardar la activación en Supabase. Verifica la conexión o ejecuta el comando SQL.');
-    }
+  }
+
+  if (!profilesUpdated && !cardsUpdated) {
+    throw new Error('No se pudo guardar el TokkiiPass en Supabase (sesión expirada o sin permisos de administrador). Cierra sesión y vuelve a entrar.');
   }
 
   // 3. Comprobar si el usuario ya reclamó su recompensa diaria de hoy antes de tener el pase activo
@@ -304,26 +315,34 @@ export const revokeTokkiiPassPremium = async (userId: string): Promise<void> => 
   if (!userId) return;
 
   // 1. Clear in profiles
+  let revoked = false;
   try {
-    await supabaseAuth
+    const { data: updRows, error: profErr } = await supabaseAuth
       .from('profiles')
       .update({
         tokkiipass_premium_expires_at: null,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', userId);
+      .eq('id', userId)
+      .select('id');
+    if (!profErr && Array.isArray(updRows) && updRows.length > 0) revoked = true;
   } catch (err) {
     console.warn('Error clearing profile premium:', err);
   }
 
   // 2. Delete or clear fallback in user_cards
   try {
-    await supabaseAuth
+    const { error: delErr } = await supabaseAuth
       .from('user_cards')
       .delete()
       .eq('user_id', userId)
       .eq('card_id', 'TOKKIIPASS_PREMIUM');
+    if (!delErr) revoked = true;
   } catch (err) {
     console.warn('Error deleting user_cards premium fallback:', err);
+  }
+
+  if (!revoked) {
+    throw new Error('No se pudo desactivar el TokkiiPass (sesión expirada o sin permisos). Cierra sesión y vuelve a entrar.');
   }
 };
